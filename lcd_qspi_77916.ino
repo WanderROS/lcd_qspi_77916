@@ -70,7 +70,7 @@ const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
 #define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (1)
 
 // LVGL 相关定义
-#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 10)
+#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 3)
 static lv_display_t *display;
 static lv_color_t *buf1;
 static lv_color_t *buf2;
@@ -144,7 +144,23 @@ IRAM_ATTR bool onLCD_DrawFinishCallback(void *user_data)
 void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     auto lcd = (LCD *)lv_display_get_user_data(disp);
-    lcd->drawBitmap(area->x1, area->y1, area->x2 - area->x1 + 1, area->y2 - area->y1 + 1, (const uint8_t *)px_map);
+    int x = area->x1;
+    int y = area->y1;
+    int w = area->x2 - area->x1 + 1;
+    int h = area->y2 - area->y1 + 1;
+    
+    // 获取 y 坐标对齐要求
+    auto y_align = lcd->getBasicAttributes().basic_bus_spec.y_coord_align;
+    
+    // 对齐高度
+    int h_aligned = (h + y_align - 1) & ~(y_align - 1);
+    
+    // 如果需要对齐且不会超出屏幕，则使用对齐后的高度
+    if (h_aligned != h && y + h_aligned <= EXAMPLE_LCD_HEIGHT) {
+        h = h_aligned;
+    }
+    
+    lcd->drawBitmap(x, y, w, h, (const uint8_t *)px_map, -1);
     lv_display_flush_ready(disp);
 }
 
@@ -153,32 +169,31 @@ void lvgl_init(LCD *lcd)
 {
     lv_init();
     
-    // 分配显示缓冲区
-    buf1 = (lv_color_t *)heap_caps_malloc(LVGL_BUFFER_SIZE * sizeof(lv_color_t), MALLOC_CAP_DMA);
-    buf2 = (lv_color_t *)heap_caps_malloc(LVGL_BUFFER_SIZE * sizeof(lv_color_t), MALLOC_CAP_DMA);
+    size_t buf_size = LVGL_BUFFER_SIZE * sizeof(lv_color_t);
+    buf1 = (lv_color_t *)heap_caps_aligned_alloc(8, buf_size, MALLOC_CAP_SPIRAM);
+    buf2 = (lv_color_t *)heap_caps_aligned_alloc(8, buf_size, MALLOC_CAP_SPIRAM);
     
-    // 创建显示器
     display = lv_display_create(EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT);
     lv_display_set_flush_cb(display, lvgl_flush_cb);
-    lv_display_set_buffers(display, buf1, buf2, LVGL_BUFFER_SIZE * sizeof(lv_color_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_buffers(display, buf1, buf2, buf_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_user_data(display, lcd);
 }
 
 // 创建简单的 UI
 void create_ui()
 {
-    // 创建标签
     lv_obj_t *label = lv_label_create(lv_screen_active());
-    lv_label_set_text(label, "Hello LVGL!");
+    lv_label_set_text(label, "Hello World");
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_32, 0);
     lv_obj_center(label);
     
-    // 创建按钮
     lv_obj_t *btn = lv_button_create(lv_screen_active());
-    lv_obj_set_size(btn, 100, 50);
-    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 60);
+    lv_obj_set_size(btn, 120, 60);
+    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 70);
     
     lv_obj_t *btn_label = lv_label_create(btn);
-    lv_label_set_text(btn_label, "Button");
+    lv_label_set_text(btn_label, "OK");
+    lv_obj_set_style_text_font(btn_label, &lv_font_montserrat_24, 0);
     lv_obj_center(btn_label);
 }
 
