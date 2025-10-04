@@ -216,6 +216,8 @@ void lvgl_init(LCD *lcd)
     
     // 创建触摸输入设备
     lv_indev_t *indev = lv_indev_create();
+           // 长按的时间配置
+    lv_indev_set_long_press_time(indev, 2000);
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, lvgl_touch_read_cb);
 }
@@ -240,6 +242,8 @@ void color_timer_cb(lv_timer_t *timer)
     color_index = (color_index + 1) % (sizeof(colors) / sizeof(colors[0]));
 }
 
+bool long_pressed = false;
+
 // 按钮点击回调
 void button_event_cb(lv_event_t *e)
 {
@@ -255,6 +259,21 @@ void button_event_cb(lv_event_t *e)
     }
 }
 
+/*按钮事件处理*/
+void btn_event_cb(lv_event_t * e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    if(code == LV_EVENT_CLICKED) {
+        if(!long_pressed) {
+            Serial.println("Button clicked!");
+        }
+        long_pressed = false;
+    } else if(code == LV_EVENT_LONG_PRESSED) {
+        long_pressed = true;
+        Serial.println("Button long pressed!");
+    }
+}
+
 // 创建简单的 UI
 void create_ui()
 {
@@ -266,6 +285,7 @@ void create_ui()
     lv_obj_set_size(btn, 120, 50);
     lv_obj_center(btn);
     lv_obj_add_event_cb(btn, button_event_cb, LV_EVENT_ALL, NULL);
+    lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_LONG_PRESSED, NULL);
     
     lv_obj_t *label = lv_label_create(btn);
     lv_label_set_text(label, "Touch Me");
