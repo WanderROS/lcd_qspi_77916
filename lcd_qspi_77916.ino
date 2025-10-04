@@ -144,23 +144,25 @@ IRAM_ATTR bool onLCD_DrawFinishCallback(void *user_data)
 void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     auto lcd = (LCD *)lv_display_get_user_data(disp);
-    int x = area->x1;
-    int y = area->y1;
-    int w = area->x2 - area->x1 + 1;
-    int h = area->y2 - area->y1 + 1;
     
-    // 获取 y 坐标对齐要求
-    auto y_align = lcd->getBasicAttributes().basic_bus_spec.y_coord_align;
+    int x1 = area->x1;
+    int y1 = area->y1;
+    int x2 = area->x2;
+    int y2 = area->y2;
     
-    // 对齐高度
-    int h_aligned = (h + y_align - 1) & ~(y_align - 1);
+    // 边界检查
+    if (x1 < 0) x1 = 0;
+    if (y1 < 0) y1 = 0;
+    if (x2 >= EXAMPLE_LCD_WIDTH) x2 = EXAMPLE_LCD_WIDTH - 1;
+    if (y2 >= EXAMPLE_LCD_HEIGHT) y2 = EXAMPLE_LCD_HEIGHT - 1;
     
-    // 如果需要对齐且不会超出屏幕，则使用对齐后的高度
-    if (h_aligned != h && y + h_aligned <= EXAMPLE_LCD_HEIGHT) {
-        h = h_aligned;
+    int width = x2 - x1 + 1;
+    int height = y2 - y1 + 1;
+    
+    if (width > 0 && height > 0 && x1 <= x2 && y1 <= y2) {
+        lcd->drawBitmap(x1, y1, width, height, px_map);
     }
     
-    lcd->drawBitmap(x, y, w, h, (const uint8_t *)px_map, -1);
     lv_display_flush_ready(disp);
 }
 
@@ -179,27 +181,59 @@ void lvgl_init(LCD *lcd)
     lv_display_set_user_data(display, lcd);
 }
 
+// 颜色数组
+static const lv_color_t colors[] = {
+    // lv_color_hex(0xFF0000), // 红色
+    // lv_color_hex(0x00FF00), // 绿色
+    // lv_color_hex(0x0000FF), // 蓝色
+    // lv_color_hex(0xFFFF00), // 黄色
+    // lv_color_hex(0xFF00FF), // 紫色
+    // lv_color_hex(0x00FFFF), // 青色
+    lv_color_hex(0xFFFFFF), // 白色
+};
+static uint8_t color_index = 0;
+
+// 定时器回调函数
+void color_timer_cb(lv_timer_t *timer)
+{
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_set_style_bg_color(screen, colors[color_index], 0);
+    color_index = (color_index + 1) % (sizeof(colors) / sizeof(colors[0]));
+}
+
 // 创建简单的 UI
 void create_ui()
 {
-    lv_obj_t *label = lv_label_create(lv_screen_active());
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_set_style_bg_color(screen, colors[0], 0);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    
+    lv_obj_t *label = lv_label_create(screen);
     lv_label_set_text(label, "Hello World");
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_42, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(0x000000), 0);
     lv_obj_center(label);
     
-    lv_obj_t *btn = lv_button_create(lv_screen_active());
-    lv_obj_set_size(btn, 120, 60);
-    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 70);
-    
-    lv_obj_t *btn_label = lv_label_create(btn);
-    lv_label_set_text(btn_label, "OK");
-    lv_obj_set_style_text_font(btn_label, &lv_font_montserrat_24, 0);
-    lv_obj_center(btn_label);
+    lv_timer_create(color_timer_cb, 1000, NULL);
+}
+
+void Psram_Inquiry() {
+  Serial.println("   Biggest /     Free /    Total");
+  Serial.printf("\t  SRAM : [%8d / %8d / %8d]\n",
+          heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+          heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+          heap_caps_get_total_size(MALLOC_CAP_INTERNAL));
+  Serial.printf("\t PSRAM : [%8d / %8d / %8d]\n",
+          heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+          heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+          heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
 }
 
 void setup()
 {
     Serial.begin(115200);
+    delay(100);
+    Psram_Inquiry();
 
 #if EXAMPLE_LCD_BL_IO >= 0
     Serial.println("Initializing backlight and turn it off");
