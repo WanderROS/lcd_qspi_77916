@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include <esp_display_panel.hpp>
+#include <lvgl.h>
 
 using namespace esp_panel::drivers;
 
@@ -67,6 +68,12 @@ const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 #define EXAMPLE_LCD_ENABLE_CREATE_WITH_CONFIG   (0)
 #define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (1)
+
+// LVGL 相关定义
+#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 10)
+static lv_display_t *display;
+static lv_color_t *buf1;
+static lv_color_t *buf2;
 
 #define _EXAMPLE_LCD_CLASS(name, ...)   LCD_##name(__VA_ARGS__)
 #define EXAMPLE_LCD_CLASS(name, ...)    _EXAMPLE_LCD_CLASS(name, ##__VA_ARGS__)
@@ -133,6 +140,48 @@ IRAM_ATTR bool onLCD_DrawFinishCallback(void *user_data)
 }
 #endif
 
+// LVGL 显示驱动函数
+void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
+{
+    auto lcd = (LCD *)lv_display_get_user_data(disp);
+    lcd->drawBitmap(area->x1, area->y1, area->x2 - area->x1 + 1, area->y2 - area->y1 + 1, (const uint8_t *)px_map);
+    lv_display_flush_ready(disp);
+}
+
+// 初始化 LVGL
+void lvgl_init(LCD *lcd)
+{
+    lv_init();
+    
+    // 分配显示缓冲区
+    buf1 = (lv_color_t *)heap_caps_malloc(LVGL_BUFFER_SIZE * sizeof(lv_color_t), MALLOC_CAP_DMA);
+    buf2 = (lv_color_t *)heap_caps_malloc(LVGL_BUFFER_SIZE * sizeof(lv_color_t), MALLOC_CAP_DMA);
+    
+    // 创建显示器
+    display = lv_display_create(EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT);
+    lv_display_set_flush_cb(display, lvgl_flush_cb);
+    lv_display_set_buffers(display, buf1, buf2, LVGL_BUFFER_SIZE * sizeof(lv_color_t), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_user_data(display, lcd);
+}
+
+// 创建简单的 UI
+void create_ui()
+{
+    // 创建标签
+    lv_obj_t *label = lv_label_create(lv_screen_active());
+    lv_label_set_text(label, "Hello LVGL!");
+    lv_obj_center(label);
+    
+    // 创建按钮
+    lv_obj_t *btn = lv_button_create(lv_screen_active());
+    lv_obj_set_size(btn, 100, 50);
+    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 60);
+    
+    lv_obj_t *btn_label = lv_label_create(btn);
+    lv_label_set_text(btn_label, "Button");
+    lv_obj_center(btn_label);
+}
+
 void setup()
 {
     Serial.begin(115200);
@@ -168,8 +217,13 @@ void setup()
     assert(lcd->begin());
     lcd->displayOn();
 
-    Serial.println("Draw color bar from top left to bottom right, the order is B - G - R");
-    lcd->colorBarTest();
+    // 初始化 LVGL
+    Serial.println("Initializing LVGL");
+    lvgl_init(lcd);
+    
+    // 创建 UI
+    Serial.println("Creating UI");
+    create_ui();
 
 #if EXAMPLE_LCD_BL_IO >= 0
     Serial.println("Turn on the backlight");
@@ -179,6 +233,6 @@ void setup()
 
 void loop()
 {
-    Serial.println("IDLE loop");
-    delay(1000);
+    lv_timer_handler(); // 处理 LVGL 任务
+    delay(5);
 }

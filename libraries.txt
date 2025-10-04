@@ -1,0 +1,14 @@
+需要安装的 Arduino 库：
+
+1. ESP32_Display_Panel (已有)
+2. LVGL (版本 9.3.0)
+
+安装方法：
+1. 打开 Arduino IDE
+2. 工具 -> 管理库
+3. 搜索 "lvgl" 
+4. 安装 "lvgl by kisvegabor" 版本 9.3.0
+
+或者通过库管理器安装：
+- 库名称：lvgl
+- 版本：^9.3.0
