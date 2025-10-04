@@ -63,17 +63,25 @@ const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
 #define EXAMPLE_LCD_BL_ON_LEVEL         (1)
 #define EXAMPLE_LCD_BL_OFF_LEVEL        (!EXAMPLE_LCD_BL_ON_LEVEL)
 
+// Touch definitions
+#define TOUCH_SDA_PIN    8
+#define TOUCH_SCL_PIN    18
+#define TOUCH_INT_PIN    3
+#define TOUCH_RST_PIN    17
+#define ILI2117A_I2C_ADDRESS  0x26
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /////////////////////// Please update the following configuration according to your test ///////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 #define EXAMPLE_LCD_ENABLE_CREATE_WITH_CONFIG   (0)
-#define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (1)
+#define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (0)
 
 // LVGL 相关定义
 #define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 3)
 static lv_display_t *display;
 static lv_color_t *buf1;
 static lv_color_t *buf2;
+static std::shared_ptr<Touch> touch = nullptr;
 
 #define _EXAMPLE_LCD_CLASS(name, ...)   LCD_##name(__VA_ARGS__)
 #define EXAMPLE_LCD_CLASS(name, ...)    _EXAMPLE_LCD_CLASS(name, ##__VA_ARGS__)
@@ -166,6 +174,32 @@ void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
     lv_display_flush_ready(disp);
 }
 
+// LVGL 触摸输入回调
+void lvgl_touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    static lv_indev_data_t last_data = {.state = LV_INDEV_STATE_RELEASED};
+    
+    if (!touch) {
+        data->state = LV_INDEV_STATE_RELEASED;
+        return;
+    }
+    
+    if (touch->readRawData(-1, -1, 50)) {
+        std::vector<TouchPoint> points;
+        touch->getPoints(points);
+        
+        if (!points.empty()) {
+            last_data.point.x = points[0].x;
+            last_data.point.y = points[0].y;
+            last_data.state = LV_INDEV_STATE_PRESSED;
+        } else {
+            last_data.state = LV_INDEV_STATE_RELEASED;
+        }
+    }
+    
+    *data = last_data;
+}
+
 // 初始化 LVGL
 void lvgl_init(LCD *lcd)
 {
@@ -179,6 +213,11 @@ void lvgl_init(LCD *lcd)
     lv_display_set_flush_cb(display, lvgl_flush_cb);
     lv_display_set_buffers(display, buf1, buf2, buf_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_user_data(display, lcd);
+    
+    // 创建触摸输入设备
+    lv_indev_t *indev = lv_indev_create();
+    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(indev, lvgl_touch_read_cb);
 }
 
 // 颜色数组
@@ -201,6 +240,21 @@ void color_timer_cb(lv_timer_t *timer)
     color_index = (color_index + 1) % (sizeof(colors) / sizeof(colors[0]));
 }
 
+// 按钮点击回调
+void button_event_cb(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_obj_t *btn = (lv_obj_t *)lv_event_get_target(e);
+    
+    if (code == LV_EVENT_PRESSED) {
+        Serial.println("Button pressed");
+    } else if (code == LV_EVENT_RELEASED) {
+        Serial.println("Button released");
+    } else if (code == LV_EVENT_CLICKED) {
+        Serial.println("Button clicked");
+    }
+}
+
 // 创建简单的 UI
 void create_ui()
 {
@@ -208,13 +262,14 @@ void create_ui()
     lv_obj_set_style_bg_color(screen, colors[0], 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     
-    lv_obj_t *label = lv_label_create(screen);
-    lv_label_set_text(label, "Hello World");
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_42, 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(0x000000), 0);
-    lv_obj_center(label);
+    lv_obj_t *btn = lv_button_create(screen);
+    lv_obj_set_size(btn, 120, 50);
+    lv_obj_center(btn);
+    lv_obj_add_event_cb(btn, button_event_cb, LV_EVENT_ALL, NULL);
     
-    lv_timer_create(color_timer_cb, 1000, NULL);
+    lv_obj_t *label = lv_label_create(btn);
+    lv_label_set_text(label, "Touch Me");
+    lv_obj_center(label);
 }
 
 void Psram_Inquiry() {
@@ -234,6 +289,38 @@ void setup()
     Serial.begin(115200);
     delay(100);
     Psram_Inquiry();
+
+    // 初始化触摸
+    Serial.println("Initializing touch");
+    BusI2C::Config bus_config = {
+        .host = BusI2C::HostPartialConfig{
+            .sda_io_num = TOUCH_SDA_PIN,
+            .scl_io_num = TOUCH_SCL_PIN,
+            .clk_speed = 400000,
+        },
+        .control_panel = ESP_PANEL_TOUCH_I2C_CONTROL_PANEL_CONFIG_WITH_ADDR(ILI2117A, ILI2117A_I2C_ADDRESS),
+    };
+    Touch::Config touch_config = {
+        .device = Touch::DevicePartialConfig{
+            .x_max = EXAMPLE_LCD_WIDTH,
+            .y_max = EXAMPLE_LCD_HEIGHT,
+            .rst_gpio_num = TOUCH_RST_PIN,
+            .int_gpio_num = TOUCH_INT_PIN,
+            .levels_reset = 0,
+        },
+    };
+    touch = TouchFactory::create("ILI2117A", bus_config, touch_config);
+    if (!touch) {
+        Serial.println("Failed to create touch device");
+    } else if (!touch->init()) {
+        Serial.println("Failed to init touch device");
+        touch = nullptr;
+    } else if (!touch->begin()) {
+        Serial.println("Failed to begin touch device");
+        touch = nullptr;
+    } else {
+        Serial.println("Touch initialized successfully");
+    }
 
 #if EXAMPLE_LCD_BL_IO >= 0
     Serial.println("Initializing backlight and turn it off");
