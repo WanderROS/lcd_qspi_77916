@@ -216,10 +216,14 @@ void setup()
     /* Startup the LCD and operate it */
     assert(lcd->begin());
     lcd->displayOn();
+    lcd->colorBarTest();
+    delay(2000);
 
     // 初始化 LVGL
     Serial.println("Initializing LVGL");
     lvgl_init(lcd);
+    // Initialize LVGL tick
+    lv_tick_set_cb([]() -> uint32_t { return millis(); });
     
     // 创建 UI
     Serial.println("Creating UI");
