@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <esp_display_panel.hpp>
 #include <lvgl.h>
+#include <LittleFS.h>
 
 using namespace esp_panel::drivers;
 
@@ -274,12 +275,34 @@ void btn_event_cb(lv_event_t * e)
     }
 }
 
+// 读取 LittleFS 文件内容
+String readFileContent(const char* path) {
+    if (!LittleFS.exists(path)) {
+        return "File not found";
+    }
+    
+    File file = LittleFS.open(path, "r");
+    if (!file) {
+        return "Failed to open file";
+    }
+    
+    String content = file.readString();
+    file.close();
+    return content;
+}
+
 // 创建简单的 UI
 void create_ui()
 {
     lv_obj_t *screen = lv_screen_active();
     lv_obj_set_style_bg_color(screen, colors[0], 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    
+    // 读取文件内容并创建标签显示
+    String fileContent = readFileContent("/hello.txt");
+    lv_obj_t *file_label = lv_label_create(screen);
+    lv_label_set_text(file_label, fileContent.c_str());
+    lv_obj_align(file_label, LV_ALIGN_CENTER, 0, -50);
     
     lv_obj_t *btn = lv_button_create(screen);
     lv_obj_set_size(btn, 120, 50);
@@ -308,6 +331,24 @@ void setup()
 {
     Serial.begin(115200);
     delay(100);
+    
+    // 初始化 LittleFS
+    if (!LittleFS.begin(true)) {
+        Serial.println("LittleFS Mount Failed");
+    } else {
+        Serial.println("LittleFS Mount Successful");
+        
+        // 如果文件不存在，创建测试文件
+        if (!LittleFS.exists("/hello.txt")) {
+            File file = LittleFS.open("/hello.txt", "w");
+            if (file) {
+                file.println("hello world");
+                file.close();
+                Serial.println("Created hello.txt file");
+            }
+        }
+    }
+    
     Psram_Inquiry();
 
     // 初始化触摸
