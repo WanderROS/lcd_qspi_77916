@@ -198,8 +198,8 @@ void lvgl_init(LCD *lcd)
     lv_init();
     
     size_t buf_size = LVGL_BUFFER_SIZE * sizeof(lv_color_t);
-    buf1 = (lv_color_t *)heap_caps_aligned_alloc(8, buf_size, MALLOC_CAP_SPIRAM);
-    buf2 = (lv_color_t *)heap_caps_aligned_alloc(8, buf_size, MALLOC_CAP_SPIRAM);
+    buf1 = (lv_color_t *)heap_caps_aligned_alloc(64, buf_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    buf2 = (lv_color_t *)heap_caps_aligned_alloc(64, buf_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     
     display = lv_display_create(EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT);
     lv_display_set_flush_cb(display, lvgl_flush_cb);
