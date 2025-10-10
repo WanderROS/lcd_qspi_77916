@@ -25,7 +25,7 @@ using namespace esp_panel::drivers;
 #define EXAMPLE_LCD_WIDTH               (360)
 #define EXAMPLE_LCD_HEIGHT              (360)
 #define EXAMPLE_LCD_COLOR_BITS          (16)
-#define EXAMPLE_LCD_QSPI_FREQ_HZ        (40 * 1000 * 1000)
+#define EXAMPLE_LCD_QSPI_FREQ_HZ        (30 * 1000 * 1000)
 #define EXAMPLE_LCD_USE_EXTERNAL_CMD    (0)
 #if EXAMPLE_LCD_USE_EXTERNAL_CMD
 const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
@@ -61,7 +61,7 @@ const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
 #define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (0)
 
 // LVGL 相关定义
-#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * 40)
+#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * 60)
 static lv_display_t *display;
 static lv_color_t *buf1;
 static lv_color_t *buf2;
@@ -146,7 +146,21 @@ void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
     int height = y2 - y1 + 1;
     
     if (width > 0 && height > 0) {
-        lcd->drawBitmap(x1, y1, width, height, px_map);
+        // 转换32位XRGB8888到RGB565
+        uint32_t *src = (uint32_t *)px_map;
+        uint16_t *dst = (uint16_t *)heap_caps_malloc(width * height * 2, MALLOC_CAP_SPIRAM);
+        
+        for (int i = 0; i < width * height; i++) {
+            uint32_t color = src[i];
+            uint8_t r = (color >> 16) & 0xFF;
+            uint8_t g = (color >> 8) & 0xFF;
+            uint8_t b = color & 0xFF;
+            uint16_t rgb565 = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+            dst[i] = (rgb565 >> 8) | (rgb565 << 8); // 交换字节序
+        }
+        
+        lcd->drawBitmap(x1, y1, width, height, (uint8_t *)dst);
+        heap_caps_free(dst);
     }
     
     lv_display_flush_ready(disp);
@@ -190,7 +204,7 @@ void lvgl_init(LCD *lcd)
     display = lv_display_create(EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT);
     lv_display_set_flush_cb(display, lvgl_flush_cb);
     lv_display_set_buffers(display, buf1, buf2, buf_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_XRGB8888);
     lv_display_set_user_data(display, lcd);
     
     // 创建触摸输入设备
