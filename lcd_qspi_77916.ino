@@ -61,7 +61,7 @@ const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
 #define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (0)
 
 // LVGL 相关定义
-#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * 60)
+#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * 120)
 static lv_display_t *display;
 static lv_color_t *buf1;
 static lv_color_t *buf2;
@@ -146,17 +146,13 @@ void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
     int height = y2 - y1 + 1;
     
     if (width > 0 && height > 0) {
-        // 转换32位XRGB8888到RGB565
-        uint32_t *src = (uint32_t *)px_map;
+        // 直接传送RGB565数据，但需要交换字节序
+        uint16_t *src = (uint16_t *)px_map;
         uint16_t *dst = (uint16_t *)heap_caps_malloc(width * height * 2, MALLOC_CAP_SPIRAM);
         
         for (int i = 0; i < width * height; i++) {
-            uint32_t color = src[i];
-            uint8_t r = (color >> 16) & 0xFF;
-            uint8_t g = (color >> 8) & 0xFF;
-            uint8_t b = color & 0xFF;
-            uint16_t rgb565 = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
-            dst[i] = (rgb565 >> 8) | (rgb565 << 8); // 交换字节序
+            uint16_t color = src[i];
+            dst[i] = (color >> 8) | (color << 8);
         }
         
         lcd->drawBitmap(x1, y1, width, height, (uint8_t *)dst);
@@ -204,7 +200,7 @@ void lvgl_init(LCD *lcd)
     display = lv_display_create(EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT);
     lv_display_set_flush_cb(display, lvgl_flush_cb);
     lv_display_set_buffers(display, buf1, buf2, buf_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_XRGB8888);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     lv_display_set_user_data(display, lcd);
     
     // 创建触摸输入设备
@@ -294,31 +290,14 @@ lv_obj_t* loadPngImage(const char* path, lv_obj_t* parent) {
 void create_ui()
 {
     lv_obj_t *screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, colors[0], 0);
+    lv_obj_set_style_bg_color(screen, lv_color_hex(0x000000), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     
     // 加载并显示 PNG 图片
-    lv_obj_t *img = loadPngImage("S:/image.png", screen);
+    lv_obj_t *img = loadPngImage("S:/youtube.png", screen);
     if (img) {
-        lv_obj_align(img, LV_ALIGN_CENTER, 0, -80);
+        lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
     }
-    
-    // 读取文件内容并创建标签显示
-    String fileContent = readFileContent("/hello.txt");
-    lv_obj_t *file_label = lv_label_create(screen);
-    lv_label_set_text(file_label, fileContent.c_str());
-    lv_obj_set_style_text_font(file_label, &lv_font_montserrat_32, 0);
-    lv_obj_align(file_label, LV_ALIGN_CENTER, 0, 100);
-    
-    lv_obj_t *btn = lv_button_create(screen);
-    lv_obj_set_size(btn, 120, 50);
-    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 20);
-    lv_obj_add_event_cb(btn, button_event_cb, LV_EVENT_ALL, NULL);
-    lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_LONG_PRESSED, NULL);
-    
-    lv_obj_t *label = lv_label_create(btn);
-    lv_label_set_text(label, "Touch Me");
-    lv_obj_center(label);
 }
 
 void Psram_Inquiry() {
