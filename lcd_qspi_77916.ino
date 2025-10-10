@@ -28,25 +28,8 @@ using namespace esp_panel::drivers;
 #define EXAMPLE_LCD_QSPI_FREQ_HZ        (40 * 1000 * 1000)
 #define EXAMPLE_LCD_USE_EXTERNAL_CMD    (0)
 #if EXAMPLE_LCD_USE_EXTERNAL_CMD
-/**
- * @brief LCD vendor initialization commands
- *
- * Vendor specific initialization can be different between manufacturers, should consult the LCD supplier for
- * initialization sequence code. Please uncomment and change the following macro definitions. Otherwise, the LCD driver
- * will use the default initialization sequence code.
- *
- * The initialization sequence can be specified in two formats:
- * 1. Raw format:
- *    {command, (uint8_t []){data0, data1, ...}, data_size, delay_ms}
- * 2. Helper macros:
- *    - ESP_PANEL_LCD_CMD_WITH_8BIT_PARAM(delay_ms, command, {data0, data1, ...})
- *    - ESP_PANEL_LCD_CMD_WITH_NONE_PARAM(delay_ms, command)
- */
 const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
-    // ESP_PANEL_LCD_CMD_WITH_8BIT_PARAM(0, 0xFF, {0x77, 0x01, 0x00, 0x00, 0x10}),
-    // ESP_PANEL_LCD_CMD_WITH_8BIT_PARAM(0, 0xC0, {0x3B, 0x00}),
-    // ESP_PANEL_LCD_CMD_WITH_8BIT_PARAM(0, 0xC1, {0x0D, 0x02}),
-    // ESP_PANEL_LCD_CMD_WITH_NONE_PARAM(120, 0x29),
+    // 暂时保持空白，使用默认初始化
 };
 #endif
 
@@ -78,7 +61,7 @@ const esp_panel_lcd_vendor_init_cmd_t lcd_init_cmd[] = {
 #define EXAMPLE_LCD_ENABLE_DRAW_FINISH_CALLBACK (0)
 
 // LVGL 相关定义
-#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * EXAMPLE_LCD_HEIGHT / 3)
+#define LVGL_BUFFER_SIZE (EXAMPLE_LCD_WIDTH * 40)
 static lv_display_t *display;
 static lv_color_t *buf1;
 static lv_color_t *buf2;
@@ -159,16 +142,10 @@ void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
     int x2 = area->x2;
     int y2 = area->y2;
     
-    // 边界检查
-    if (x1 < 0) x1 = 0;
-    if (y1 < 0) y1 = 0;
-    if (x2 >= EXAMPLE_LCD_WIDTH) x2 = EXAMPLE_LCD_WIDTH - 1;
-    if (y2 >= EXAMPLE_LCD_HEIGHT) y2 = EXAMPLE_LCD_HEIGHT - 1;
-    
     int width = x2 - x1 + 1;
     int height = y2 - y1 + 1;
     
-    if (width > 0 && height > 0 && x1 <= x2 && y1 <= y2) {
+    if (width > 0 && height > 0) {
         lcd->drawBitmap(x1, y1, width, height, px_map);
     }
     
@@ -213,6 +190,7 @@ void lvgl_init(LCD *lcd)
     display = lv_display_create(EXAMPLE_LCD_WIDTH, EXAMPLE_LCD_HEIGHT);
     lv_display_set_flush_cb(display, lvgl_flush_cb);
     lv_display_set_buffers(display, buf1, buf2, buf_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     lv_display_set_user_data(display, lcd);
     
     // 创建触摸输入设备
@@ -291,6 +269,13 @@ String readFileContent(const char* path) {
     return content;
 }
 
+// 加载 PNG 图片
+lv_obj_t* loadPngImage(const char* path, lv_obj_t* parent) {
+    lv_obj_t* img = lv_image_create(parent);
+    lv_image_set_src(img, path);
+    return img;
+}
+
 // 创建简单的 UI
 void create_ui()
 {
@@ -298,15 +283,21 @@ void create_ui()
     lv_obj_set_style_bg_color(screen, colors[0], 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     
+    // 加载并显示 PNG 图片
+    lv_obj_t *img = loadPngImage("S:/image.png", screen);
+    if (img) {
+        lv_obj_align(img, LV_ALIGN_CENTER, 0, -80);
+    }
+    
     // 读取文件内容并创建标签显示
     String fileContent = readFileContent("/hello.txt");
     lv_obj_t *file_label = lv_label_create(screen);
     lv_label_set_text(file_label, fileContent.c_str());
-    lv_obj_align(file_label, LV_ALIGN_CENTER, 0, -50);
+    lv_obj_align(file_label, LV_ALIGN_CENTER, 0, -20);
     
     lv_obj_t *btn = lv_button_create(screen);
     lv_obj_set_size(btn, 120, 50);
-    lv_obj_center(btn);
+    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 40);
     lv_obj_add_event_cb(btn, button_event_cb, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_LONG_PRESSED, NULL);
     
@@ -347,6 +338,8 @@ void setup()
                 Serial.println("Created hello.txt file");
             }
         }
+        
+        Serial.println("LVGL will use built-in Arduino ESP LittleFS driver");
     }
     
     Psram_Inquiry();
