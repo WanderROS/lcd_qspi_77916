@@ -7,6 +7,9 @@
 #include <lvgl.h>
 #include <LittleFS.h>
 
+// 声明外部图片
+extern const lv_img_dsc_t youtube;
+
 using namespace esp_panel::drivers;
 
 /* The following default configurations are for the board 'Espressif: Custom, ST77922' */
@@ -293,11 +296,10 @@ void create_ui()
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x000000), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     
-    // 加载并显示 PNG 图片
-    lv_obj_t *img = loadPngImage("S:/youtube.png", screen);
-    if (img) {
-        lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
-    }
+    // 使用 C 数组图片
+    lv_obj_t *img = lv_image_create(screen);
+    lv_image_set_src(img, &youtube);
+    lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
 }
 
 void Psram_Inquiry() {
