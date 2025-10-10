@@ -293,11 +293,10 @@ void create_ui()
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x000000), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     
-    // 加载并显示 PNG 图片
-    lv_obj_t *img = loadPngImage("S:/youtube.png", screen);
-    if (img) {
-        lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
-    }
+    // 加载并显示 GIF 图片
+    lv_obj_t *gif = lv_gif_create(screen);
+    lv_gif_set_src(gif, "S:/test.gif");
+    lv_obj_align(gif, LV_ALIGN_CENTER, 0, 0);
 }
 
 void Psram_Inquiry() {
