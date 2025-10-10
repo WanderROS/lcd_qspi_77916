@@ -307,11 +307,12 @@ void create_ui()
     String fileContent = readFileContent("/hello.txt");
     lv_obj_t *file_label = lv_label_create(screen);
     lv_label_set_text(file_label, fileContent.c_str());
-    lv_obj_align(file_label, LV_ALIGN_CENTER, 0, -20);
+    lv_obj_set_style_text_font(file_label, &lv_font_montserrat_32, 0);
+    lv_obj_align(file_label, LV_ALIGN_CENTER, 0, 100);
     
     lv_obj_t *btn = lv_button_create(screen);
     lv_obj_set_size(btn, 120, 50);
-    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 40);
+    lv_obj_align(btn, LV_ALIGN_CENTER, 0, 20);
     lv_obj_add_event_cb(btn, button_event_cb, LV_EVENT_ALL, NULL);
     lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_LONG_PRESSED, NULL);
     
